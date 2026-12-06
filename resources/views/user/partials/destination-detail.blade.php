@@ -12,7 +12,7 @@
             $minimum = $formatAmount($value['min'] ?? null);
             $maximum = $formatAmount($value['max'] ?? null);
 
-            return $minimum !== null && $maximum !== null ? $minimum . ' – ' . $maximum : null;
+            return $minimum !== null && $maximum !== null ? $minimum . '—' . $maximum : null;
         }
 
         return null;
@@ -20,11 +20,11 @@
     $entranceFee = $formatCost($destination->entrance_fee, true);
     $averageSpending = $formatCost($destination->average_spending);
     $categoryClasses = [
-        'nature' => 'bg-nature-bg text-nature-text',
-        'culture' => 'bg-culture-bg text-culture-text',
-        'art' => 'bg-art-bg text-art-text',
-        'culinary' => 'bg-culinary-bg text-culinary-text',
-        'shopping' => 'bg-shopping-bg text-shopping-text',
+        'nature' => 'bg-nature-bg text-nature-text dark:bg-[rgba(37,82,52,.6)] dark:text-[#A7D9A8] dark:ring-1 dark:ring-[#A7D9A8]/20',
+        'culture' => 'bg-culture-bg text-culture-text dark:bg-[rgba(111,78,24,.58)] dark:text-[#F0D08C] dark:ring-1 dark:ring-[#F0D08C]/20',
+        'art' => 'bg-art-bg text-art-text dark:bg-[rgba(92,61,125,.58)] dark:text-[#D9B8F3] dark:ring-1 dark:ring-[#D9B8F3]/20',
+        'culinary' => 'bg-culinary-bg text-culinary-text dark:bg-[rgba(132,65,39,.58)] dark:text-[#FFC09E] dark:ring-1 dark:ring-[#FFC09E]/20',
+        'shopping' => 'bg-shopping-bg text-shopping-text dark:bg-[rgba(35,82,117,.58)] dark:text-[#AED7F5] dark:ring-1 dark:ring-[#AED7F5]/20',
     ];
 @endphp
 
@@ -61,7 +61,7 @@
     </div>
 
     <aside class="grid min-w-0 content-start grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-1" aria-label="Informasi destinasi">
-        <section class="rounded-xl border border-white/90 bg-[linear-gradient(145deg,rgba(244,250,246,.82),rgba(232,242,236,.64))] p-3.5 shadow-[0_8px_22px_rgba(34,67,57,.06),inset_0_1px_0_rgba(255,255,255,.88)] backdrop-blur-xl transition duration-200 hover:shadow-[0_10px_26px_rgba(34,67,57,.1)] dark:border-white/10 dark:bg-[linear-gradient(145deg,rgba(38,61,54,.72),rgba(27,45,40,.66))]" aria-labelledby="destination-hours-title">
+        <section class="rounded-xl border border-white/90 bg-[linear-gradient(145deg,rgba(244,250,246,.82),rgba(232,242,236,.64))] p-3.5 shadow-[0_8px_22px_rgba(34,67,57,.06),inset_0_1px_0_rgba(255,255,255,.88)] backdrop-blur-xl transition duration-200 hover:shadow-[0_10px_26px_rgba(34,67,57,.1)] dark:border-[#A4D4C3]/15 dark:bg-[linear-gradient(145deg,rgba(32,54,49,.84),rgba(20,36,33,.76))] dark:shadow-[0_10px_26px_rgba(0,0,0,.28),inset_0_1px_0_rgba(255,255,255,.08)] dark:hover:border-[#A4D4C3]/30" aria-labelledby="destination-hours-title">
             <div class="flex items-center gap-3">
                 <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#123B35]/10 text-[#123B35] dark:bg-[#9AC7B8]/15 dark:text-[#9AC7B8]"><svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3.5 2"></path></svg></span>
                 <h3 id="destination-hours-title" class="text-[13px] font-semibold tracking-[-.01em] text-[#1B2C2D] dark:text-[#F2F5F1]">Jam Operasional</h3>
@@ -84,7 +84,7 @@
             @endif
         </section>
 
-        <section class="rounded-xl border border-white/90 bg-[linear-gradient(145deg,rgba(255,249,245,.84),rgba(248,237,229,.68))] p-3.5 shadow-[0_8px_22px_rgba(115,70,48,.055),inset_0_1px_0_rgba(255,255,255,.9)] backdrop-blur-xl transition duration-200 hover:shadow-[0_10px_26px_rgba(115,70,48,.09)] dark:border-white/10 dark:bg-[linear-gradient(145deg,rgba(65,48,41,.74),rgba(47,36,31,.66))]" aria-labelledby="destination-entrance-title">
+        <section class="rounded-xl border border-white/90 bg-[linear-gradient(145deg,rgba(255,249,245,.84),rgba(248,237,229,.68))] p-3.5 shadow-[0_8px_22px_rgba(115,70,48,.055),inset_0_1px_0_rgba(255,255,255,.9)] backdrop-blur-xl transition duration-200 hover:shadow-[0_10px_26px_rgba(115,70,48,.09)] dark:border-[#E38B6D]/20 dark:bg-[linear-gradient(145deg,rgba(54,42,37,.84),rgba(34,27,24,.76))] dark:shadow-[0_10px_26px_rgba(0,0,0,.28),inset_0_1px_0_rgba(255,255,255,.08)] dark:hover:border-[#E38B6D]/35" aria-labelledby="destination-entrance-title">
             <div class="flex items-center gap-3">
                 <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#C66A4A]/15 text-[#B96142] dark:bg-[#E38B6D]/15 dark:text-[#E38B6D]"><svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 8 4-4 12 12-4 4L4 8Z"></path><path d="m8 4 3-3m9 17 3-3M7 11l2-2"></path></svg></span>
                 <h3 id="destination-entrance-title" class="text-[13px] font-semibold tracking-[-.01em] text-[#1B2C2D] dark:text-[#F2F5F1]">Tiket Masuk</h3>
@@ -95,7 +95,7 @@
             @endif
         </section>
 
-        <section class="rounded-xl border border-white/90 bg-[linear-gradient(145deg,rgba(246,250,253,.84),rgba(235,243,248,.68))] p-3.5 shadow-[0_8px_22px_rgba(40,85,112,.055),inset_0_1px_0_rgba(255,255,255,.9)] backdrop-blur-xl transition duration-200 hover:shadow-[0_10px_26px_rgba(40,85,112,.09)] dark:border-white/10 dark:bg-[linear-gradient(145deg,rgba(37,56,66,.74),rgba(27,43,51,.66))]" aria-labelledby="destination-spending-title">
+        <section class="rounded-xl border border-white/90 bg-[linear-gradient(145deg,rgba(246,250,253,.84),rgba(235,243,248,.68))] p-3.5 shadow-[0_8px_22px_rgba(40,85,112,.055),inset_0_1px_0_rgba(255,255,255,.9)] backdrop-blur-xl transition duration-200 hover:shadow-[0_10px_26px_rgba(40,85,112,.09)] dark:border-[#72B6D6]/20 dark:bg-[linear-gradient(145deg,rgba(33,50,59,.84),rgba(22,34,41,.76))] dark:shadow-[0_10px_26px_rgba(0,0,0,.28),inset_0_1px_0_rgba(255,255,255,.08)] dark:hover:border-[#72B6D6]/35" aria-labelledby="destination-spending-title">
             <div class="flex items-center gap-3">
                 <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#3A7CA3]/15 text-[#286B96] dark:bg-[#72B6D6]/15 dark:text-[#8CCCE8]"><svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 10h18m-13 5h4"></path></svg></span>
                 <h3 id="destination-spending-title" class="text-[13px] font-semibold tracking-[-.01em] text-[#1B2C2D] dark:text-[#F2F5F1]">Rata-Rata Pengeluaran</h3>
@@ -107,7 +107,7 @@
         </section>
 
         @if (filled($destination->google_maps_url))
-            <a class="group flex min-h-11 items-center justify-center gap-2.5 rounded-xl border border-white/90 bg-[linear-gradient(145deg,rgba(255,255,255,.78),rgba(247,249,246,.62))] px-3 text-center text-[13px] font-semibold text-[#123B35] shadow-[0_7px_18px_rgba(29,61,53,.07),inset_0_1px_0_rgba(255,255,255,.92)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-white hover:bg-white/90 hover:shadow-[0_10px_24px_rgba(29,61,53,.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#123B35] dark:border-white/15 dark:bg-[linear-gradient(145deg,rgba(45,67,60,.72),rgba(30,49,44,.62))] dark:text-[#D2E9DF] dark:hover:bg-[#203A33] sm:col-span-2 md:col-span-1" href="{{ $destination->google_maps_url }}" target="_blank" rel="noopener noreferrer">
+            <a class="group flex min-h-11 items-center justify-center gap-2.5 rounded-xl border border-white/90 bg-[linear-gradient(145deg,rgba(255,255,255,.78),rgba(247,249,246,.62))] px-3 text-center text-[13px] font-semibold text-[#123B35] shadow-[0_7px_18px_rgba(29,61,53,.07),inset_0_1px_0_rgba(255,255,255,.92)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-white hover:bg-white/90 hover:shadow-[0_10px_24px_rgba(29,61,53,.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#123B35] dark:border-[#A4D4C3]/20 dark:bg-[linear-gradient(145deg,rgba(35,62,55,.84),rgba(21,41,36,.78))] dark:text-[#D5EDE4] dark:shadow-[0_10px_24px_rgba(0,0,0,.28),inset_0_1px_0_rgba(255,255,255,.1)] dark:hover:border-[#9AC7B8]/45 dark:hover:bg-[linear-gradient(145deg,rgba(44,77,68,.92),rgba(26,51,45,.86))] dark:hover:shadow-[0_14px_28px_rgba(0,0,0,.36),inset_0_1px_0_rgba(255,255,255,.14)] sm:col-span-2 md:col-span-1" href="{{ $destination->google_maps_url }}" target="_blank" rel="noopener noreferrer">
                 <svg class="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:-translate-y-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
                 Buka di Google Maps
                 <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 4h6v6m-1-5-9 9"></path><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"></path></svg>

@@ -11,9 +11,10 @@ class HomeController extends Controller
 {
     private const POPULAR_DESTINATIONS = [
         'Monumen Bajra Sandhi',
-        'Pantai Sanur',
         'Pasar Badung',
         'Museum Bali',
+        'Living World',
+        'Pantai Sanur',
     ];
 
     private const DESTINATION_IMAGES = [
@@ -21,6 +22,7 @@ class HomeController extends Controller
         'Pantai Sanur' => 'sanur.webp',
         'Pasar Badung' => 'pasar.jpg',
         'Museum Bali' => 'museum.jpg',
+        'Living World' => 'living.jpe',
     ];
 
     public function index(Request $request)
@@ -36,7 +38,22 @@ class HomeController extends Controller
                 self::POPULAR_DESTINATIONS,
                 true
             ))
+            ->take(4)
             ->values();
+
+        if ($popularDestinations->count() < 4) {
+            $fallbackDestinations = Destination::query()
+                ->with(['categories' => fn ($query) => $query->whereIn('name', Category::DESTINATION_NAMES)])
+                ->withAvg('reviews', 'rating')
+                ->withCount('reviews')
+                ->whereNotIn('id', $popularDestinations->pluck('id'))
+                ->orderByDesc('reviews_count')
+                ->orderBy('id')
+                ->limit(4 - $popularDestinations->count())
+                ->get();
+
+            $popularDestinations = $popularDestinations->concat($fallbackDestinations)->values();
+        }
 
         $categoryCards = [
             [

@@ -19,7 +19,6 @@ class TripController extends Controller
         abort_unless($request->user()?->role === 'user', 403);
 
         $trips = $request->user()->trips()
-            ->whereHas('itineraries')
             ->withCount('itineraries')
             ->with(['itineraries' => fn ($query) => $query
                 ->orderBy('date')
@@ -27,7 +26,7 @@ class TripController extends Controller
                 ->orderBy('id')
                 ->with('destination:id,name,image,average_spending')])
             ->latest('updated_at')
-            ->paginate(8);
+            ->paginate(12);
 
         $trips->getCollection()->each(function (Trip $trip) {
             $byDate = $trip->itineraries->groupBy(fn ($item) => $item->date->toDateString());
@@ -197,11 +196,13 @@ class TripController extends Controller
                 ->havingRaw('AVG(rating) >= ?', [$minimumRating])))
             ->when(Str::startsWith($sort, 'price_'), function ($query) use ($sort) {
                 $driver = DB::connection()->getDriverName();
-                $priceExpression = $driver === 'sqlite'
-                    ? "CASE WHEN json_extract(entrance_fee, '$.type') = 'free' THEN 0 ELSE CAST(COALESCE(json_extract(entrance_fee, '$.amount'), json_extract(entrance_fee, '$.min')) AS REAL) END"
-                    : "CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(entrance_fee, '$.type')) = 'free' THEN 0 ELSE CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(entrance_fee, '$.amount')), JSON_UNQUOTE(JSON_EXTRACT(entrance_fee, '$.min'))) AS DECIMAL(12,2)) END";
+                $spendingExpression = $driver === 'sqlite'
+                    ? "CAST(COALESCE(json_extract(average_spending, '$.amount'), json_extract(average_spending, '$.min'), json_extract(average_spending, '$.max')) AS REAL)"
+                    : "CAST(COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(average_spending, '$.amount')), 'null'), NULLIF(JSON_UNQUOTE(JSON_EXTRACT(average_spending, '$.min')), 'null'), NULLIF(JSON_UNQUOTE(JSON_EXTRACT(average_spending, '$.max')), 'null')) AS DECIMAL(12,2))";
 
-                $query->orderByRaw($priceExpression . ($sort === 'price_desc' ? ' DESC' : ' ASC'));
+                $query->orderByRaw("({$spendingExpression}) IS NULL ASC")
+                    ->orderByRaw("({$spendingExpression}) " . ($sort === 'price_desc' ? 'DESC' : 'ASC'))
+                    ->orderBy('name', 'asc');
             }, fn ($query) => $query->orderBy('name', $sort === 'name_desc' ? 'desc' : 'asc'))
             ->paginate(8)
             ->withQueryString();
@@ -245,10 +246,9 @@ class TripController extends Controller
             ->exists();
 
         if (! $matchesCategory) {
-            return back()->withErrors(['destination_id' => 'Destinasi ini tidak memiliki kategori yang tersedia.']);
+            return back()->withErrors(['destination_id' => 'Destinasi ini tidak memiliki kategori yang tersedia.'])->withInput();
         }
 
-        $this->assertVisitDoesNotPassMidnight($validated['start_time'], $validated['duration']);
         $itinerary = DB::transaction(function () use ($trip, $validated) {
             $dayItems = $trip->itineraries()
                 ->whereDate('date', $validated['date'])
@@ -287,7 +287,6 @@ class TripController extends Controller
             'sort_order' => ['required', 'integer', 'min:1', 'max:100'],
             'note' => ['nullable', 'string', 'max:2000'],
         ]);
-        $this->assertVisitDoesNotPassMidnight($validated['start_time'], $validated['duration']);
         DB::transaction(function () use ($trip, $item, $validated) {
             $this->assertNoScheduleConflict($trip, $validated['date'], $validated['start_time'], $validated['duration'], $item->id);
             $item->update($validated);
@@ -323,13 +322,26 @@ class TripController extends Controller
         $ids = collect($validated['itinerary_ids'])->map(fn ($id) => (int) $id);
         abort_unless($items->count() === $ids->count() && $ids->every(fn ($id) => $items->has($id)), 422);
 
-        DB::transaction(function () use ($trip, $validated, $ids) {
+        $earliestTime = $items->pluck('start_time')->filter()->sort()->first();
+        $cursor = $earliestTime ? Carbon::parse($earliestTime) : null;
+
+        DB::transaction(function () use ($trip, $validated, $ids, $items, $cursor) {
             foreach ($ids->values() as $position => $id) {
-                $trip->itineraries()->whereKey($id)->whereDate('date', $validated['date'])->update(['sort_order' => $position + 1]);
+                $updateData = ['sort_order' => $position + 1];
+
+                if ($cursor) {
+                    $updateData['start_time'] = $cursor->format('H:i:s');
+                    $duration = (int) ($items->get($id)?->duration ?? 0);
+                    if ($duration > 0) {
+                        $cursor->addMinutes($duration);
+                    }
+                }
+
+                $trip->itineraries()->whereKey($id)->whereDate('date', $validated['date'])->update($updateData);
             }
         });
 
-        return back()->with('success', 'Urutan itinerary diperbarui.');
+        return back()->with('success', 'Urutan dan jadwal itinerary diperbarui.');
     }
 
     private function ownedTrip(Request $request, Trip $trip): Trip
@@ -337,17 +349,6 @@ class TripController extends Controller
         abort_unless($request->user()?->role === 'user', 403);
 
         return $request->user()->trips()->whereKey($trip->getKey())->firstOrFail();
-    }
-
-    private function assertVisitDoesNotPassMidnight(string $startTime, int $duration): void
-    {
-        $start = Carbon::createFromFormat('H:i', $startTime);
-
-        if ($start->copy()->addMinutes($duration)->greaterThan(Carbon::createFromTime(23, 59, 59))) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'duration' => 'Waktu kunjungan tidak boleh melewati tengah malam.',
-            ]);
-        }
     }
 
     private function assertNoScheduleConflict(Trip $trip, string $date, string $startTime, int $duration, ?int $exceptId = null): void

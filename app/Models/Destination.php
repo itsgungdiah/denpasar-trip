@@ -34,19 +34,24 @@ class Destination extends Model
      */
     protected function openingHours(): Attribute
     {
-        return Attribute::make(get: function ($value): array {
-            for ($attempt = 0; $attempt < 2 && is_string($value); $attempt++) {
-                $decoded = json_decode($value, true);
+        return Attribute::make(
+            get: function ($value): array {
+                for ($attempt = 0; $attempt < 2 && is_string($value); $attempt++) {
+                    $decoded = json_decode($value, true);
 
-                if (json_last_error() !== JSON_ERROR_NONE) {
-                    return [];
+                    if (json_last_error() !== JSON_ERROR_NONE) {
+                        return [];
+                    }
+
+                    $value = $decoded;
                 }
 
-                $value = $decoded;
-            }
-
-            return is_array($value) ? $value : [];
-        });
+                return is_array($value) ? $value : [];
+            },
+            set: fn (mixed $value): string => is_string($value)
+                ? $value
+                : json_encode(is_array($value) ? $value : [], JSON_UNESCAPED_UNICODE),
+        );
     }
 
     public function categories(): BelongsToMany

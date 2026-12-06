@@ -146,15 +146,13 @@ class AuthenticationFlowTest extends TestCase
         );
     }
 
-    public function test_apple_oauth_is_disabled_without_showing_an_error(): void
+    public function test_apple_oauth_routes_are_not_available(): void
     {
         $this->get('/auth/apple/redirect')
-            ->assertRedirect(route('login'))
-            ->assertSessionHasNoErrors();
+            ->assertNotFound();
 
         $this->post('/auth/apple/callback', ['error' => 'access_denied'])
-            ->assertRedirect(route('login'))
-            ->assertSessionHasNoErrors();
+            ->assertNotFound();
     }
 
 }

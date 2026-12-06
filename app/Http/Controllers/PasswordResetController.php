@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
+use Throwable;
 
 class PasswordResetController extends Controller
 {
@@ -21,10 +23,25 @@ class PasswordResetController extends Controller
         $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
         $request->validate(['email' => ['required', 'email', 'max:255']]);
 
-        $status = Password::sendResetLink($request->only('email'));
+        try {
+            $status = Password::sendResetLink($request->only('email'));
+        } catch (Throwable $exception) {
+            Log::error('Failed to send password reset link email.', [
+                'exception' => $exception::class,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return back()->withErrors([
+                'email' => 'Gagal mengirim email reset password. Periksa konfigurasi SMTP di .env lalu coba lagi.',
+            ])->onlyInput('email');
+        }
 
         if ($status === Password::RESET_LINK_SENT) {
-            return back()->with('status', 'Tautan reset password telah dikirim ke email Anda.');
+            $message = app()->isLocal() && config('mail.default') === 'log' && ! app()->runningUnitTests()
+                ? 'Tautan reset password dibuat, tetapi karena MAIL_MAILER=log email belum masuk ke inbox dan ditulis ke storage/logs/laravel.log.'
+                : 'Tautan reset password telah dikirim ke email Anda.';
+
+            return back()->with('status', $message);
         }
 
         return back()->withErrors([
@@ -62,6 +79,7 @@ class PasswordResetController extends Controller
             function ($user, string $password): void {
                 $user->forceFill([
                     'password' => Hash::make($password),
+                    'has_password' => true,
                     'remember_token' => Str::random(60),
                 ])->save();
 
@@ -70,6 +88,10 @@ class PasswordResetController extends Controller
         );
 
         if ($status === Password::PASSWORD_RESET) {
+            if ($request->user()?->role === 'user') {
+                return redirect()->route('profile.show')->with('success', 'Password berhasil diubah.');
+            }
+
             return redirect()->route('login')->with('success', 'Password berhasil diubah. Silakan masuk dengan password baru.');
         }
 

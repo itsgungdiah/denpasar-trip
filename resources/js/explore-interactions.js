@@ -150,3 +150,66 @@ if (revealItems.length && !reduceMotion && 'IntersectionObserver' in window) {
 
     revealItems.forEach((item) => observer.observe(item));
 }
+
+const exploreSearchInput = document.querySelector('[data-explore-live-search]');
+if (exploreSearchInput) {
+    const form = exploreSearchInput.closest('form');
+    const resultsContainer = document.querySelector('[data-explore-results]');
+    let searchTimer = null;
+    let activeController = null;
+
+    const runExploreLiveSearch = async () => {
+        if (!form || !resultsContainer) return;
+        const params = new URLSearchParams(new FormData(form));
+        params.delete('page');
+        const query = params.toString();
+        const targetUrl = query ? `${form.action}?${query}` : form.action;
+
+        activeController?.abort();
+        activeController = new AbortController();
+
+        try {
+            const response = await fetch(targetUrl, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+                signal: activeController.signal,
+            });
+            if (!response.ok) return;
+
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const nextResults = doc.querySelector('[data-explore-results]');
+            if (nextResults) {
+                resultsContainer.innerHTML = nextResults.innerHTML;
+                resultsContainer.querySelectorAll('[data-explore-reveal]').forEach((item, index) => {
+                    item.style.opacity = '1';
+                    item.style.transform = 'none';
+                    if (!reduceMotion && typeof item.animate === 'function') {
+                        const anim = item.animate(
+                            [
+                                { opacity: 0, transform: 'translate3d(0, 12px, 0)' },
+                                { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                            ],
+                            { duration: 320, delay: Math.min(index, 8) * 40, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' },
+                        );
+                        anim.addEventListener('finish', () => anim.cancel(), { once: true });
+                    }
+                });
+                window.history.replaceState({}, '', targetUrl);
+                window.dispatchEvent(new CustomEvent('denpasar:favorites-sync'));
+            }
+        } catch (err) {
+            if (err?.name !== 'AbortError') {
+                // Ignore transient network errors during typing.
+            }
+        }
+    };
+
+    const scheduleSearch = () => {
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(runExploreLiveSearch, 280);
+    };
+
+    exploreSearchInput.addEventListener('input', scheduleSearch);
+    exploreSearchInput.addEventListener('search', scheduleSearch);
+}

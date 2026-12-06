@@ -154,7 +154,7 @@ if (detailModal) {
             error.textContent = '';
         });
         const textarea = form.querySelector('[data-review-textarea]');
-        form.querySelector('[data-review-counter]').textContent = `${textarea.value.length}/2000`;
+        form.querySelector('[data-review-counter]').textContent = `${textarea.value.length}/500`;
         editor.classList.remove('hidden');
         editor.classList.add('grid');
         editor.querySelector('[role="dialog"]')?.focus();
@@ -176,6 +176,103 @@ if (detailModal) {
             }
         }
         reviewEditorOrigins.delete(editor);
+    };
+
+    const reviewDeleteOrigins = new WeakMap();
+    let activeDeleteState = null;
+
+    const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    const openReviewDeleteDialog = (section, deleteButton) => {
+        const deleteDialog = section?.querySelector('[data-review-delete-dialog]');
+        if (!deleteDialog) return;
+
+        if (!reviewDeleteOrigins.has(deleteDialog)) {
+            reviewDeleteOrigins.set(deleteDialog, { parent: deleteDialog.parentNode, nextSibling: deleteDialog.nextSibling });
+        }
+        document.body.append(deleteDialog);
+
+        const confirmBtn = deleteDialog.querySelector('[data-review-delete-confirm]');
+        const label = deleteDialog.querySelector('[data-review-delete-label]');
+        const loading = deleteDialog.querySelector('[data-review-delete-loading]');
+        if (confirmBtn) confirmBtn.disabled = false;
+        if (label) label.hidden = false;
+        if (loading) loading.hidden = true;
+
+        activeDeleteState = {
+            section,
+            dialog: deleteDialog,
+            url: deleteButton.dataset.reviewDeleteUrl,
+            trigger: deleteButton,
+        };
+
+        deleteDialog.classList.remove('hidden');
+        deleteDialog.classList.add('grid');
+        deleteDialog.querySelector('[role="alertdialog"]')?.focus();
+    };
+
+    const closeReviewDeleteDialog = (deleteDialog) => {
+        if (!deleteDialog) return;
+
+        deleteDialog.classList.add('hidden');
+        deleteDialog.classList.remove('grid');
+
+        const origin = reviewDeleteOrigins.get(deleteDialog);
+        if (origin?.parent?.isConnected) {
+            if (origin.nextSibling?.parentNode === origin.parent) {
+                origin.parent.insertBefore(deleteDialog, origin.nextSibling);
+            } else {
+                origin.parent.append(deleteDialog);
+            }
+        }
+        reviewDeleteOrigins.delete(deleteDialog);
+        activeDeleteState?.trigger?.focus();
+        activeDeleteState = null;
+    };
+
+    const confirmReviewDelete = async () => {
+        if (!activeDeleteState?.url) return;
+
+        const { section, dialog: deleteDialog, url } = activeDeleteState;
+        const confirmBtn = deleteDialog.querySelector('[data-review-delete-confirm]');
+        const label = deleteDialog.querySelector('[data-review-delete-label]');
+        const loading = deleteDialog.querySelector('[data-review-delete-loading]');
+
+        if (confirmBtn) confirmBtn.disabled = true;
+        if (label) label.hidden = true;
+        if (loading) loading.hidden = false;
+
+        reviewRequestController?.abort();
+        reviewRequestController = new AbortController();
+
+        try {
+            const response = await fetch(url, {
+                method: 'DELETE',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': getCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                signal: reviewRequestController.signal,
+            });
+            const payload = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                throw new Error(payload.message || 'Ulasan tidak dapat dihapus. Silakan coba lagi.');
+            }
+
+            if (payload.html) {
+                closeReviewDeleteDialog(deleteDialog);
+                section.outerHTML = payload.html;
+                detailContent.querySelector('[data-destination-reviews]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        } catch (error) {
+            if (error.name === 'AbortError') return;
+            if (confirmBtn) confirmBtn.disabled = false;
+            if (label) label.hidden = false;
+            if (loading) loading.hidden = true;
+        }
     };
 
     const submitReview = async (form) => {
@@ -257,7 +354,7 @@ if (detailModal) {
 
         if (event.target.matches('[data-review-textarea]')) {
             const counter = field.querySelector('[data-review-counter]');
-            if (counter) counter.textContent = `${event.target.value.length}/2000`;
+            if (counter) counter.textContent = `${event.target.value.length}/500`;
         }
 
         const error = field.querySelector('[data-review-error]');
@@ -288,6 +385,23 @@ if (detailModal) {
         const editButton = event.target.closest('[data-review-edit]');
         if (editButton) {
             openReviewEditor(editButton.closest('[data-destination-reviews]'), editButton);
+            return;
+        }
+
+        const deleteButton = event.target.closest('[data-review-delete]');
+        if (deleteButton) {
+            openReviewDeleteDialog(deleteButton.closest('[data-destination-reviews]'), deleteButton);
+            return;
+        }
+
+        if (event.target.closest('[data-review-delete-confirm]')) {
+            confirmReviewDelete();
+            return;
+        }
+
+        const deleteCancel = event.target.closest('[data-review-delete-cancel]');
+        if (deleteCancel) {
+            closeReviewDeleteDialog(deleteCancel.closest('[data-review-delete-dialog]'));
             return;
         }
 
@@ -333,6 +447,10 @@ if (detailModal) {
 
         if (event.key === 'Escape') {
             event.preventDefault();
+            if (activeDeleteState?.dialog && !activeDeleteState.dialog.classList.contains('hidden')) {
+                closeReviewDeleteDialog(activeDeleteState.dialog);
+                return;
+            }
             closeModal();
             return;
         }

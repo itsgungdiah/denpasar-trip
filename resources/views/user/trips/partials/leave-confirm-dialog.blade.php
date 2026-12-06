@@ -1,0 +1,19 @@
+<div class="fixed inset-0 z-[240] hidden place-items-center p-4" data-trip-leave-dialog>
+    <button class="absolute inset-0 cursor-default bg-[#102923]/40 backdrop-blur-md" type="button" data-trip-leave-cancel aria-label="Batal meninggalkan halaman"></button>
+    <section class="relative z-[1] w-full max-w-[440px] overflow-hidden rounded-2xl border border-white/85 bg-[linear-gradient(145deg,rgba(255,255,255,.94),rgba(248,246,241,.86))] p-6 text-center text-[#142230] shadow-[0_24px_70px_rgba(16,31,45,.26),inset_0_1px_0_rgba(255,255,255,.98)] backdrop-blur-2xl dark:border-white/15 dark:bg-[linear-gradient(145deg,rgba(35,52,48,.96),rgba(20,33,31,.92))] dark:text-[#F5F2EB] dark:shadow-[0_24px_70px_rgba(0,0,0,.45),inset_0_1px_0_rgba(255,255,255,.08)]" role="alertdialog" aria-modal="true" aria-labelledby="trip-leave-dialog-title" tabindex="-1">
+        <span class="mx-auto grid h-14 w-14 place-items-center rounded-full border border-[#E8C5BB]/70 bg-[#FFF3EF] text-[#B96142] shadow-[inset_0_1px_0_rgba(255,255,255,.9)] dark:border-[#713F35]/60 dark:bg-[#3A2825] dark:text-[#F2B7A5]">
+            <i class="fa-solid fa-triangle-exclamation text-xl" aria-hidden="true"></i>
+        </span>
+        <h4 id="trip-leave-dialog-title" class="mt-3 font-display text-lg font-semibold leading-snug text-[#142230] dark:text-[#F5F2EB]">Perubahan Belum Disimpan</h4>
+        <p class="mt-1.5 text-sm leading-relaxed text-[#697276] dark:text-[#C8D0CC]">Kamu memiliki perubahan pada rencana trip yang belum disimpan. Apa yang ingin kamu lakukan?</p>
+        <p class="mt-2 hidden rounded-lg border border-[#E5C4B9] bg-[#FFF2EE] px-3 py-2 text-xs text-[#913E2D] dark:border-[#713F35] dark:bg-[#3A2825] dark:text-[#F2B7A5]" data-trip-leave-error role="alert"></p>
+        <div class="mt-5 grid gap-2.5">
+            <button type="button" class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/40 bg-[linear-gradient(145deg,rgba(20,78,66,.95),rgba(12,55,48,.88))] px-5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(18,59,53,.2),inset_0_1px_0_rgba(255,255,255,.28)] backdrop-blur-md transition duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[.98] disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17443D] dark:border-white/15 dark:bg-[linear-gradient(145deg,rgba(43,112,93,.95),rgba(19,76,65,.9))]" data-trip-leave-save>
+                <span data-trip-leave-save-label>Save Trip</span>
+                <span data-trip-leave-save-loading hidden>Menyimpan...</span>
+            </button>
+            <button type="button" class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-rose-300/70 bg-[linear-gradient(135deg,rgba(255,245,244,.82),rgba(254,226,226,.65))] px-5 text-sm font-semibold text-[#A33D2E] shadow-[inset_0_1px_0_rgba(255,255,255,.9)] backdrop-blur-md transition duration-200 hover:bg-rose-50 hover:text-[#8B3325] active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A33D2E] dark:border-rose-300/20 dark:bg-[linear-gradient(135deg,rgba(102,42,39,.48),rgba(74,31,30,.42))] dark:text-[#FFACA0] dark:hover:bg-rose-950/60" data-trip-leave-discard>Leave Without Saving</button>
+            <button type="button" class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-[#D7D1C9] bg-white/55 px-5 text-sm font-semibold text-[#27343A] backdrop-blur-md transition duration-200 hover:bg-white/85 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17443D] dark:border-white/15 dark:bg-white/[.06] dark:text-[#E4E8E5] dark:hover:bg-white/12" data-trip-leave-cancel>Cancel</button>
+        </div>
+    </section>
+</div>

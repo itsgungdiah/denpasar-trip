@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return 'Format email tidak valid.';
             }
 
-            if (type === 'password' && mode === 'register') {
+            if (type === 'password' && (mode === 'register' || mode === 'reset-password')) {
                 if (value.length < 8) return 'Password minimal 8 karakter.';
                 if (!/\p{L}/u.test(value)) return 'Password harus mengandung huruf.';
                 if (!/\p{N}/u.test(value)) return 'Password harus mengandung angka.';
@@ -59,7 +59,6 @@ document.addEventListener('DOMContentLoaded', () => {
             input.setAttribute('aria-invalid', message ? 'true' : 'false');
             shell?.classList.toggle('!border-red-500', Boolean(message));
             shell?.classList.toggle('border-2', Boolean(message));
-            shell?.classList.toggle('border-white/90', !message);
             if (input.type === 'checkbox') {
                 input.classList.toggle('border-red-500', Boolean(message));
             }
@@ -100,13 +99,71 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
 
+        const steps = [...form.querySelectorAll('[data-register-step]')];
+        const stepIndicators = [...form.closest('section')?.querySelectorAll('[data-step-indicator]') ?? []];
+        const nextBtn = form.querySelector('[data-register-next]');
+        const prevBtn = form.querySelector('[data-register-prev]');
+        const stepDivider = form.closest('section')?.querySelector('[data-register-oauth]');
+
+        const setStep = (stepNumber) => {
+            if (!steps.length) return;
+            steps.forEach((panel) => {
+                const isTarget = Number(panel.dataset.registerStep) === stepNumber;
+                panel.classList.toggle('hidden', !isTarget);
+            });
+            stepIndicators.forEach((pill) => {
+                const pillStep = Number(pill.dataset.stepIndicator);
+                const isActive = pillStep === stepNumber;
+                pill.dataset.active = String(isActive);
+            });
+            if (stepDivider) {
+                stepDivider.classList.toggle('hidden', stepNumber !== 1);
+            }
+            const firstInput = steps
+                .find((panel) => Number(panel.dataset.registerStep) === stepNumber)
+                ?.querySelector('input:not([type="hidden"])');
+            firstInput?.focus();
+        };
+
+        if (steps.length) {
+            const initialStep = Number(form.dataset.initialStep || 1);
+            if (initialStep === 2) {
+                setStep(2);
+            }
+
+            nextBtn?.addEventListener('click', () => {
+                const step1Panel = steps.find((panel) => Number(panel.dataset.registerStep) === 1);
+                const step1Inputs = step1Panel ? [...step1Panel.querySelectorAll('[data-auth-field]')] : [];
+                const step1Valid = step1Inputs.map((input) => {
+                    input.dataset.touched = 'true';
+                    return validateField(input);
+                }).every(Boolean);
+
+                if (!step1Valid) {
+                    step1Panel?.querySelector('[aria-invalid="true"]')?.focus();
+                    return;
+                }
+
+                setStep(2);
+            });
+
+            prevBtn?.addEventListener('click', () => {
+                setStep(1);
+            });
+        }
+
         form.addEventListener('submit', (event) => {
             submitted = true;
             const valid = inputs.map(validateField).every(Boolean);
 
             if (!valid) {
                 event.preventDefault();
-                form.querySelector('[aria-invalid="true"]')?.focus();
+                const firstInvalid = form.querySelector('[aria-invalid="true"]');
+                const invalidPanel = firstInvalid?.closest('[data-register-step]');
+                if (invalidPanel) {
+                    setStep(Number(invalidPanel.dataset.registerStep));
+                }
+                firstInvalid?.focus();
                 return;
             }
 

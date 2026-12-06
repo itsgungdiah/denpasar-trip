@@ -4,8 +4,10 @@ namespace Tests\Feature\User;
 
 use App\Models\Destination;
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -191,6 +193,55 @@ class ProfileTest extends TestCase
 
         $this->get(route('profile.show'))
             ->assertRedirect(route('login'));
+    }
+
+    public function test_google_user_sees_google_notice_and_can_set_password_without_current_password(): void
+    {
+        $googleUser = User::forceCreate([
+            'name' => 'Victoria Moriarty',
+            'email' => 'victoria@example.test',
+            'password' => 'RandomSecret123',
+            'role' => 'user',
+            'auth_provider' => 'google',
+            'has_password' => false,
+        ]);
+
+        $this->actingAs($googleUser)
+            ->get(route('profile.show'))
+            ->assertOk()
+            ->assertSee('Login menggunakan Google')
+            ->assertSee('Belum diatur (Login dengan Google)')
+            ->assertDontSee('name="current_password"', false);
+
+        $this->put(route('profile.update'), [
+            'name' => 'Victoria Moriarty',
+            'email' => 'victoria@example.test',
+            'new_password' => 'MyNewPass123',
+            'new_password_confirmation' => 'MyNewPass123',
+        ])->assertRedirect(route('profile.show'))
+            ->assertSessionHas('success');
+
+        $googleUser->refresh();
+        $this->assertTrue($googleUser->hasPassword());
+        $this->assertTrue(Hash::check('MyNewPass123', $googleUser->password));
+
+        $this->get(route('profile.show'))
+            ->assertOk()
+            ->assertSee('Login menggunakan Google')
+            ->assertSee('name="current_password"', false);
+    }
+
+    public function test_authenticated_user_can_request_password_reset_link_from_profile(): void
+    {
+        Notification::fake();
+        $user = $this->user('Wisatawan');
+
+        $this->actingAs($user)
+            ->post(route('profile.password.reset-link'))
+            ->assertRedirect(route('profile.show'))
+            ->assertSessionHas('success');
+
+        Notification::assertSentTo($user, ResetPassword::class);
     }
 
     private function user(string $name = 'Wisatawan', string $role = 'user'): User

@@ -34,18 +34,15 @@ Route::post('/register', [AuthController::class, 'register'])->name('register.su
 Route::middleware('guest')->group(function () {
     Route::get('/forgot-password', [PasswordResetController::class, 'showLinkRequestForm'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLinkEmail'])->name('password.email');
-    Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
-    Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
 });
+Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
 Route::get('/auth/{provider}/redirect', [AuthController::class, 'redirectToProvider'])
-    ->whereIn('provider', ['google', 'apple'])
+    ->whereIn('provider', ['google'])
     ->name('oauth.redirect');
 Route::get('/auth/google/callback', [AuthController::class, 'handleProviderCallback'])
     ->defaults('provider', 'google')
     ->name('oauth.callback.google');
-Route::post('/auth/apple/callback', [AuthController::class, 'handleProviderCallback'])
-    ->defaults('provider', 'apple')
-    ->name('oauth.callback.apple');
 
 Route::get('/user/dashboard', [HomeController::class, 'index'])->name('user.dashboard');
 Route::get('/user/explore', [ExploreController::class, 'index'])->name('explore.index');
@@ -59,6 +56,7 @@ Route::get('/user/destinations/{destination}/reviews', [DestinationDetailControl
 Route::middleware(['auth'])->group(function () {
     Route::get('/user/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::put('/user/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/user/profile/reset-password-link', [ProfileController::class, 'sendPasswordResetLink'])->name('profile.password.reset-link');
 
     Route::get('/trip-planner', [TripController::class, 'create'])->name('trips.create');
     Route::post('/trip-planner', [TripController::class, 'store'])->name('trips.store');
@@ -83,6 +81,10 @@ Route::middleware(['auth'])->group(function () {
         ->whereNumber('destination')
         ->whereNumber('reviewId')
         ->name('user.destinations.reviews.update');
+    Route::delete('/user/destinations/{destination}/reviews/{reviewId}', [DestinationDetailController::class, 'destroyReview'])
+        ->whereNumber('destination')
+        ->whereNumber('reviewId')
+        ->name('user.destinations.reviews.destroy');
 });
 
 

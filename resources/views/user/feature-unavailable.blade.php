@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $feature }} | DenpasarTrip</title>
+    @include('partials.head-fonts')
     @vite(['resources/css/app.css'])
 </head>
 <body class="[min-height:100vh] [margin:0] [color:#142230] dark:[color:#F5F2EB] [background:#F7F3EC] dark:[background:#14211F] [font-family:var(--font-sans,_Arial,_sans-serif)] motion-reduce:[scroll-behavior:auto]! motion-reduce:[animation-duration:.01ms]! motion-reduce:[animation-iteration-count:1]! motion-reduce:[transition-duration:.01ms]!">

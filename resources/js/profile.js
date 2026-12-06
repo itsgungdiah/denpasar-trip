@@ -2,6 +2,7 @@ const profileForm = document.querySelector('[data-profile-form]');
 
 if (profileForm) {
     const editButton = document.querySelector('[data-profile-edit]');
+    const setPasswordButton = document.querySelector('[data-profile-set-password]');
     const saveButton = document.querySelector('[data-profile-save]');
     const cancelButton = document.querySelector('[data-profile-cancel]');
     const passwordFields = profileForm.querySelector('[data-password-fields]');
@@ -17,7 +18,7 @@ if (profileForm) {
         element.style.display = visible ? display : 'none';
     };
 
-    const setEditing = (enabled) => {
+    const setEditing = (enabled, focusSelector = 'input[name="name"]') => {
         editing = enabled;
         editButton?.setAttribute('aria-pressed', String(enabled));
         setVisible(editButton, !enabled, 'inline-flex');
@@ -31,7 +32,7 @@ if (profileForm) {
             input.tabIndex = enabled ? 0 : -1;
         });
 
-        if (enabled) profileForm.querySelector('input[name="name"]')?.focus();
+        if (enabled) profileForm.querySelector(focusSelector)?.focus();
     };
 
     const cancelEditing = () => {
@@ -54,6 +55,7 @@ if (profileForm) {
     };
 
     editButton?.addEventListener('click', () => setEditing(true));
+    setPasswordButton?.addEventListener('click', () => setEditing(true, 'input[name="new_password"]'));
     cancelButton?.addEventListener('click', cancelEditing);
 
     if (profileForm.querySelector('[aria-invalid="true"]')) setEditing(true);

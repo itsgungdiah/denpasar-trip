@@ -72,9 +72,9 @@ class DestinationController extends Controller
         $destination = Destination::create($validated);
         $destination->categories()->sync($categoryIds);
 
-        return redirect() 
-        ->route('admin.destinations.index')
-        ->with('success', 'Destinasi berhasil ditambahkan.');
+        return redirect()
+            ->to($this->resolveReturnUrl($request))
+            ->with('success', 'Destinasi berhasil ditambahkan.');
     }
 
     /**
@@ -126,24 +126,25 @@ class DestinationController extends Controller
             Storage::disk('public')->delete($oldImagePath);
         }
 
-        return redirect() 
-        ->route('admin.destinations.index') 
-        ->with('success', 'Destinasi berhasil diperbarui.');
+        return redirect()
+            ->to($this->resolveReturnUrl($request))
+            ->with('success', 'Destinasi berhasil diperbarui.');
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(string $id)
+    public function destroy(Request $request, string $id)
     {
         $destination = Destination::findOrFail($id);
         if ($destination->image) {
             Storage::disk('public')->delete($destination->image);
         }
         $destination->delete();
-        return redirect() 
-        ->route('admin.destinations.index') 
-        ->with('success', 'Destinasi berhasil dihapus.');
+
+        return redirect()
+            ->to($this->resolveDestroyReturnUrl($request))
+            ->with('success', 'Destinasi berhasil dihapus.');
     }
 
     private function validateDestination(Request $request): array
@@ -218,5 +219,73 @@ class DestinationController extends Controller
         }
 
         return is_array($value) ? $value : [];
+    }
+
+    private function resolveReturnUrl(Request $request, ?int $overridePage = null): string
+    {
+        $fallback = route('admin.destinations.index');
+        $returnTo = $request->input('return_to');
+
+        if (! is_string($returnTo) || $returnTo === '') {
+            return $fallback;
+        }
+
+        $parsed = parse_url($returnTo);
+        if (! is_array($parsed)) {
+            return $fallback;
+        }
+
+        if (isset($parsed['host']) && strcasecmp($parsed['host'], $request->getHost()) !== 0) {
+            return $fallback;
+        }
+
+        $indexPath = parse_url($fallback, PHP_URL_PATH) ?: '/admin/destinations';
+        $path = $parsed['path'] ?? '';
+        if ($path !== $indexPath) {
+            return $fallback;
+        }
+
+        parse_str($parsed['query'] ?? '', $query);
+        if ($overridePage !== null) {
+            if ($overridePage <= 1) {
+                unset($query['page']);
+            } else {
+                $query['page'] = $overridePage;
+            }
+        }
+
+        return $query ? $indexPath . '?' . http_build_query($query) : $indexPath;
+    }
+
+    private function resolveDestroyReturnUrl(Request $request): string
+    {
+        $returnUrl = $this->resolveReturnUrl($request);
+        $parsed = parse_url($returnUrl);
+        parse_str($parsed['query'] ?? '', $query);
+        $currentPage = isset($query['page']) ? max(1, (int) $query['page']) : 1;
+
+        if ($currentPage <= 1) {
+            return $returnUrl;
+        }
+
+        $countQuery = Destination::query();
+        if (! empty($query['search'])) {
+            $countQuery->where('name', 'like', '%' . $query['search'] . '%');
+        }
+        if (! empty($query['category'])) {
+            $categoryId = $query['category'];
+            $countQuery->whereHas('categories', function ($categoryQuery) use ($categoryId) {
+                $categoryQuery
+                    ->whereIn('categories.name', Category::DESTINATION_NAMES)
+                    ->where('categories.id', $categoryId);
+            });
+        }
+
+        $lastPage = max(1, (int) ceil($countQuery->count() / 10));
+        if ($currentPage > $lastPage) {
+            return $this->resolveReturnUrl($request, $lastPage);
+        }
+
+        return $returnUrl;
     }
 }

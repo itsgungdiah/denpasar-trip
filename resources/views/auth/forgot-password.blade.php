@@ -5,11 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
     <title>Reset Password | DenpasarTrip</title>
+    @include('partials.head-fonts')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-dvh bg-[#14211F] font-sans">
     <main class="relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10 sm:px-8">
-        <img src="{{ asset('images/login.png') }}" alt="" aria-hidden="true" class="absolute inset-0 h-full w-full object-cover">
+        <img src="{{ asset('images/login.png') }}" alt="" aria-hidden="true" decoding="async" class="absolute inset-0 h-full w-full object-cover dark:hidden">
+        <img src="{{ asset('images/login-dark.png') }}" alt="" aria-hidden="true" decoding="async" class="absolute inset-0 hidden h-full w-full object-cover dark:block">
         <div class="absolute inset-0 bg-[#10252b]/35 dark:bg-[#081713]/55" aria-hidden="true"></div>
         <a href="{{ route('login') }}" class="absolute left-5 top-5 z-10 flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-white drop-shadow sm:left-8 sm:top-7" aria-label="DenpasarTrip — halaman masuk">
             <img src="{{ asset('images/logo.png') }}" alt="" class="h-9 w-9 object-contain">

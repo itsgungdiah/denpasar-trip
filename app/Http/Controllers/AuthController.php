@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use GuzzleHttp\Client;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Socialite\Facades\Socialite;
@@ -68,7 +70,7 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
-        $request->merge([
+        $request->merge([ 
             'email' => is_string($request->input('email'))
                 ? strtolower(trim($request->input('email')))
                 : $request->input('email'),
@@ -101,11 +103,7 @@ class AuthController extends Controller
 
     public function redirectToProvider(Request $request, string $provider)
     {
-        abort_unless(in_array($provider, ['google', 'apple'], true), 404);
-
-        if ($provider === 'apple') {
-            return redirect()->route('login');
-        }
+        abort_unless($provider === 'google', 404);
 
         if (! $this->providerIsConfigured($provider)) {
             return redirect()->route('login')->withErrors([
@@ -114,9 +112,6 @@ class AuthController extends Controller
         }
 
         try {
-            // Bind the OAuth state to a short-lived, encrypted, HttpOnly cookie.
-            // This avoids relying on the Laravel session surviving Google's
-            // cross-site redirect while retaining the state/CSRF check.
             $state = Str::random(40);
             $redirect = Socialite::driver($provider)
                 ->stateless()
@@ -150,11 +145,7 @@ class AuthController extends Controller
 
     public function handleProviderCallback(Request $request, string $provider)
     {
-        abort_unless(in_array($provider, ['google', 'apple'], true), 404);
-
-        if ($provider === 'apple') {
-            return redirect()->route('login');
-        }
+        abort_unless($provider === 'google', 404);
 
         if ($request->filled('error')) {
             return redirect()->route('login')->withErrors([
@@ -177,6 +168,9 @@ class AuthController extends Controller
 
         try {
             $driver = Socialite::driver($provider)->stateless();
+            if (($caBundle = $this->resolveCaBundlePath()) !== null && method_exists($driver, 'setHttpClient')) {
+                $driver->setHttpClient(new Client(['verify' => $caBundle]));
+            }
             $providerUser = $driver->user();
             $raw = $providerUser->getRaw();
             $emailVerified = filter_var(
@@ -193,6 +187,8 @@ class AuthController extends Controller
 
             $user = User::where('email', $email)->first();
 
+            $hasProviderColumns = Schema::hasColumns('users', ['auth_provider', 'has_password']);
+
             if (! $user) {
                 $name = trim(strip_tags((string) $providerUser->getName()));
                 if ($name === '') {
@@ -200,12 +196,18 @@ class AuthController extends Controller
                 }
 
                 try {
-                    $user = User::create([
+                    $attributes = [
                         'name' => Str::limit($name, 255, ''),
                         'email' => $email,
                         'password' => Hash::make(Str::random(64)),
                         'role' => 'user',
-                    ]);
+                    ];
+                    if ($hasProviderColumns) {
+                        $attributes['auth_provider'] = $provider;
+                        $attributes['has_password'] = false;
+                    }
+
+                    $user = User::create($attributes);
                     $user->forceFill(['email_verified_at' => now()])->save();
                 } catch (QueryException $exception) {
                     $user = User::where('email', $email)->first();
@@ -222,8 +224,15 @@ class AuthController extends Controller
                 ])->withCookie(Cookie::forget('google_oauth_state', '/auth/google/callback'));
             }
 
+            $updates = [];
             if (! $user->email_verified_at) {
-                $user->forceFill(['email_verified_at' => now()])->save();
+                $updates['email_verified_at'] = now();
+            }
+            if ($hasProviderColumns && empty($user->auth_provider)) {
+                $updates['auth_provider'] = $provider;
+            }
+            if ($updates !== []) {
+                $user->forceFill($updates)->save();
             }
 
             Auth::login($user);
@@ -235,12 +244,37 @@ class AuthController extends Controller
             Log::warning('OAuth callback could not be completed.', [
                 'provider' => $provider,
                 'exception' => $exception::class,
+                'message' => $exception->getMessage(),
             ]);
 
             return redirect()->route('login')->withErrors([
                 'oauth' => 'Login ' . ucfirst($provider) . ' gagal. Silakan coba lagi.',
             ])->withCookie(Cookie::forget('google_oauth_state', '/auth/google/callback'));
         }
+    }
+
+    private function resolveCaBundlePath(): ?string
+    {
+        foreach ([ini_get('curl.cainfo'), ini_get('openssl.cafile')] as $configured) {
+            if (is_string($configured) && $configured !== '' && is_file($configured)) {
+                return null;
+            }
+        }
+
+        $candidates = array_filter([
+            getenv('SSL_CERT_FILE') ?: null,
+            'C:\\laragon\\etc\\ssl\\cacert.pem',
+            'C:\\xampp\\apache\\bin\\curl-ca-bundle.crt',
+            'C:\\xampp\\perl\\vendor\\lib\\Mozilla\\CA\\cacert.pem',
+        ]);
+
+        foreach ($candidates as $path) {
+            if (is_file($path) && is_readable($path)) {
+                return $path;
+            }
+        }
+
+        return null;
     }
 
     private function providerIsConfigured(string $provider): bool
@@ -257,7 +291,9 @@ class AuthController extends Controller
         }
 
         if ($user->role === 'user') {
-            return redirect()->intended(route('user.dashboard'));
+            $request->session()->forget('url.intended');
+
+            return redirect()->route('user.dashboard');
         }
 
         Auth::logout();

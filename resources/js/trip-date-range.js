@@ -113,7 +113,7 @@ function initTripDateRange(root) {
                     : isInRange
                         ? 'rounded-none bg-[#E6EFEA] text-[#17483F] dark:bg-[#29453E] dark:text-[#D5E9E1]'
                         : 'rounded-full text-[#26333A] hover:bg-[#F1E5D9] dark:text-[#E4E8E5] dark:hover:bg-[#293C37]',
-                !isCurrentMonth && !isEndpoint ? 'text-[#AEB4B2] dark:text-[#687671]' : '',
+                !isCurrentMonth && !isEndpoint ? 'text-[#AEB4B2] dark:text-[#7A8B85]' : '',
                 isToday && !isEndpoint ? 'after:absolute after:bottom-1 after:h-1 after:w-1 after:rounded-full after:bg-[#C66A4A]' : '',
             ].filter(Boolean).join(' ');
             button.textContent = String(date.getDate());

@@ -4,8 +4,11 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 class ProfileController extends Controller
 {
@@ -22,8 +25,8 @@ class ProfileController extends Controller
             ->with('destination:id,name,image')
             ->latest('created_at')
             ->latest('id')
-            ->limit(3)
-            ->get();
+            ->paginate(5)
+            ->withQueryString();
 
         return view('user.profile', compact('user', 'reviews'));
     }
@@ -39,10 +42,14 @@ class ProfileController extends Controller
                 : $request->input('email'),
         ]);
 
+        $requiresCurrentPassword = $user->hasPassword();
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'current_password' => ['nullable', 'required_with:new_password', 'current_password'],
+            'current_password' => $requiresCurrentPassword
+                ? ['nullable', 'required_with:new_password', 'current_password']
+                : ['nullable'],
             'new_password' => ['nullable', 'required_with:new_password_confirmation', Password::min(8)->letters()->numbers(), 'confirmed'],
             'new_password_confirmation' => ['nullable', 'required_with:new_password'],
         ], [
@@ -61,11 +68,60 @@ class ProfileController extends Controller
         $user->email = $validated['email'];
         if (filled($validated['new_password'] ?? null)) {
             $user->password = $validated['new_password'];
+            $user->has_password = true;
         }
         $user->save();
 
         return redirect()
             ->route('profile.show')
             ->with('success', 'Informasi profil berhasil diperbarui.');
+    }
+
+    public function sendPasswordResetLink(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user?->role === 'user', 403);
+
+        if (! $user->hasPassword()) {
+            return redirect()
+                ->route('profile.show')
+                ->withErrors([
+                    'reset_password' => 'Akun Google yang belum memiliki password tidak dapat mengirim tautan reset password. Silakan gunakan fitur Atur Password terlebih dahulu.',
+                ]);
+        }
+
+        try {
+            $status = PasswordBroker::sendResetLink(['email' => $user->email]);
+        } catch (Throwable $exception) {
+            Log::error('Failed to send profile password reset link.', [
+                'user_id' => $user->id,
+                'exception' => $exception::class,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('profile.show')
+                ->withErrors([
+                    'reset_password' => 'Gagal mengirim email reset password. Periksa konfigurasi SMTP di .env lalu coba lagi.',
+                ]);
+        }
+
+        if ($status === PasswordBroker::RESET_LINK_SENT) {
+            $message = app()->isLocal() && config('mail.default') === 'log' && ! app()->runningUnitTests()
+                ? 'Tautan reset password dibuat, tetapi karena MAIL_MAILER=log email belum masuk ke inbox dan ditulis ke storage/logs/laravel.log.'
+                : 'Tautan reset password telah dikirim ke email ' . $user->email . '.';
+
+            return redirect()
+                ->route('profile.show')
+                ->with('success', $message);
+        }
+
+        return redirect()
+            ->route('profile.show')
+            ->withErrors([
+                'reset_password' => $status === PasswordBroker::RESET_THROTTLED
+                    ? 'Mohon tunggu beberapa saat sebelum meminta tautan reset baru.'
+                    : 'Gagal mengirim tautan reset password. Silakan coba lagi.',
+            ]);
     }
 }

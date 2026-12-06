@@ -27,6 +27,9 @@ document.addEventListener('click', (event) => {
     if (moveDown && item.nextElementSibling) list.insertBefore(item.nextElementSibling, item);
     list.querySelectorAll('[data-move-up]').forEach((button, index) => { button.disabled = index === 0; });
     list.querySelectorAll('[data-move-down]').forEach((button, index, buttons) => { button.disabled = index === buttons.length - 1; });
+
+    const reorderForm = list.parentElement?.querySelector('[data-sortable-day-form]');
+    reorderForm?.requestSubmit();
 });
 
 document.addEventListener('submit', (event) => {
@@ -72,7 +75,7 @@ if (itineraryModal) {
     let saving = false;
 
     const parseMinutes = (value) => {
-        if (!/^\d{2}:\d{2}$/.test(value || '')) return null;
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value || '')) return null;
         const [hours, minutes] = value.split(':').map(Number);
         return hours * 60 + minutes;
     };
@@ -89,7 +92,8 @@ if (itineraryModal) {
         if (manualToggle.checked) {
             const start = parseMinutes(startField.value);
             const end = parseMinutes(manualEnd.value);
-            return start === null || end === null || end <= start ? null : end - start;
+            if (start === null || end === null || end === start) return null;
+            return end > start ? end - start : (1440 - start) + end;
         }
         return Number(durationField.value) || null;
     };
@@ -106,12 +110,8 @@ if (itineraryModal) {
             return;
         }
         const end = start + duration;
-        endLabel.textContent = end < 1440 ? formatTime(end) : 'Melewati tengah malam';
+        endLabel.textContent = end < 1440 ? formatTime(end) : `${formatTime(end % 1440)} (+1 hari)`;
         durationValue.value = String(duration);
-        if (end >= 1440) {
-            showMessage(error, 'Jam selesai tidak boleh melewati tengah malam.');
-            return;
-        }
 
         const date = dateField.value;
         const currentId = form.dataset.itineraryId;
@@ -149,6 +149,44 @@ if (itineraryModal) {
         }));
     };
 
+    const syncGlassSelect = (field, fallbackLabel = '') => {
+        const wrapper = field?.closest('[data-glass-select]');
+        if (!wrapper) return;
+        const label = wrapper.querySelector('[data-glass-select-label]');
+        const options = [...wrapper.querySelectorAll('[data-glass-option]')];
+        const matched = options.find((opt) => opt.dataset.glassOption === String(field.value));
+        options.forEach((opt) => {
+            const active = opt === matched;
+            opt.setAttribute('aria-selected', active ? 'true' : 'false');
+            opt.classList.toggle('bg-[#E8F0EB]/90', active);
+            opt.classList.toggle('font-semibold', active);
+            opt.classList.toggle('text-[#123B35]', active);
+            opt.classList.toggle('dark:bg-white/[.14]', active);
+            opt.classList.toggle('dark:text-[#B8DFD1]', active);
+            const check = opt.querySelector('[data-glass-check]');
+            if (check) {
+                check.classList.toggle('opacity-100', active);
+                check.classList.toggle('opacity-0', !active);
+            }
+        });
+        if (label) {
+            label.textContent = matched ? matched.dataset.glassLabel : (fallbackLabel || field.value || '');
+        }
+    };
+
+    const recommendedStartForDate = (date) => {
+        const dayEnds = schedules
+            .filter((visit) => visit.date === date && visit.start && visit.duration)
+            .map((visit) => {
+                const startMin = parseMinutes(visit.start);
+                return startMin === null ? null : startMin + Number(visit.duration);
+            })
+            .filter((endMin) => endMin !== null && endMin < 1440);
+        if (!dayEnds.length) return '08:00';
+        const latestEnd = Math.min(Math.max(...dayEnds), 23 * 60 + 45);
+        return formatTime(latestEnd);
+    };
+
     const resetVisit = () => {
         form.reset();
         form.action = storeUrl;
@@ -156,11 +194,17 @@ if (itineraryModal) {
         form.querySelector('[name="_method"]')?.remove();
         form.querySelector('[data-visit-destination]').value = currentDestination?.dataset.destinationId || '';
         form.querySelector('[data-visit-sort-order]').value = '1';
-        if (dateField.options.length) dateField.selectedIndex = 0;
+        const firstDate = form.querySelector('[data-glass-select="date"] [data-glass-option]')?.dataset.glassOption || '';
+        dateField.value = firstDate;
+        startField.value = recommendedStartForDate(firstDate);
         durationField.value = '120';
         manualEnd.value = '';
         manualToggle.checked = false;
         manualField.hidden = true;
+        syncGlassSelect(dateField);
+        syncGlassSelect(startField);
+        syncGlassSelect(durationField);
+        syncGlassSelect(manualEnd, '10:00');
         updateScheduleFeedback();
     };
 
@@ -170,24 +214,21 @@ if (itineraryModal) {
         resetVisit();
         if (itinerary) {
             form.dataset.itineraryId = itinerary.dataset.itineraryId || '';
-            form.action = itinerary.dataset.itineraryUrl;
+            form.action = source.dataset.itineraryUrl || itinerary.dataset.itineraryUrl || storeUrl;
             const method = document.createElement('input');
             method.type = 'hidden';
             method.name = '_method';
             method.value = 'PUT';
             form.append(method);
-            dateField.value = itinerary.dataset.date;
-            startField.value = itinerary.dataset.startTime || '08:00';
-            form.querySelector('[data-visit-sort-order]').value = itinerary.dataset.sortOrder || '1';
-            form.querySelector('[data-visit-note]').value = itinerary.dataset.note || '';
-            const savedDuration = Number(itinerary.dataset.duration) || 120;
-            if (![...durationField.options].some((option) => Number(option.value) === savedDuration)) {
-                const option = document.createElement('option');
-                option.value = String(savedDuration);
-                option.textContent = `${savedDuration} menit`;
-                durationField.append(option);
-            }
+            dateField.value = source.dataset.date || itinerary.dataset.date || dateField.value;
+            startField.value = source.dataset.startTime || itinerary.dataset.startTime || '08:00';
+            form.querySelector('[data-visit-sort-order]').value = source.dataset.sortOrder || itinerary.dataset.sortOrder || '1';
+            form.querySelector('[data-visit-note]').value = source.dataset.note || itinerary.dataset.note || '';
+            const savedDuration = Number(source.dataset.duration || itinerary.dataset.duration) || 120;
             durationField.value = String(savedDuration);
+            syncGlassSelect(dateField);
+            syncGlassSelect(startField);
+            syncGlassSelect(durationField, `${savedDuration} menit`);
         }
         manualToggle.checked = false;
         manualField.hidden = true;
@@ -198,6 +239,15 @@ if (itineraryModal) {
         itineraryModal.removeAttribute('hidden');
         itineraryModal.hidden = false;
         itineraryModal.classList.remove('hidden');
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && typeof dialog?.animate === 'function') {
+            dialog.animate(
+                [
+                    { opacity: 0, transform: 'translateY(10px) scale(0.97)' },
+                    { opacity: 1, transform: 'translateY(0) scale(1)' },
+                ],
+                { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+            );
+        }
         dialog.focus();
     };
 
@@ -255,10 +305,36 @@ if (itineraryModal) {
         manualField.hidden = !manualToggle.checked;
         if (manualToggle.checked && startField.value) {
             const defaultEnd = (parseMinutes(startField.value) ?? 480) + (Number(durationField.value) || 120);
-            if (defaultEnd < 1440) manualEnd.value = formatTime(defaultEnd);
+            if (defaultEnd < 1440) {
+                manualEnd.value = formatTime(defaultEnd);
+                syncGlassSelect(manualEnd);
+            }
         }
         updateScheduleFeedback();
-        if (manualToggle.checked) manualEnd.focus();
+    });
+
+    itineraryModal.addEventListener('click', (event) => {
+        const option = event.target.closest('[data-glass-option]');
+        if (option) {
+            const wrapper = option.closest('[data-glass-select]');
+            const input = wrapper?.querySelector('input[type="hidden"]');
+            const details = wrapper?.querySelector('details');
+            if (input) {
+                input.value = option.dataset.glassOption;
+                if (input === dateField && !form.dataset.itineraryId) {
+                    startField.value = recommendedStartForDate(input.value);
+                }
+                syncGlassSelect(input);
+                updateScheduleFeedback();
+            }
+            if (details) details.open = false;
+            return;
+        }
+
+        const currentDetails = event.target.closest('[data-glass-select] details');
+        itineraryModal.querySelectorAll('[data-glass-select] details[open]').forEach((openDetails) => {
+            if (openDetails !== currentDetails) openDetails.open = false;
+        });
     });
 
     form.addEventListener('submit', async (event) => {
@@ -266,7 +342,7 @@ if (itineraryModal) {
         if (saving) return;
 
         updateScheduleFeedback();
-        if (!durationValue.value || (parseMinutes(startField.value) + Number(durationValue.value)) >= 1440 || scheduleConflict) {
+        if (!durationValue.value || scheduleConflict) {
             showMessage(error, error.textContent || 'Periksa jam selesai dan durasi kunjungan.');
             if (scheduleConflict) showMessage(error, 'Jadwal bertumpang tindih. Ubah waktu mulai atau durasi sebelum menyimpan.');
             return;
@@ -317,6 +393,99 @@ if (itineraryModal) {
     });
 }
 
+const discoverSearchInput = document.querySelector('[data-discover-live-search]');
+if (discoverSearchInput) {
+    const searchForm = discoverSearchInput.closest('form');
+    const resultsBox = document.querySelector('[data-discover-results]');
+    const countLabel = document.querySelector('[data-discover-count]');
+    let discoverTimer = null;
+    let discoverController = null;
+
+    const runDiscoverLiveSearch = async () => {
+        if (!searchForm || !resultsBox) return;
+        const params = new URLSearchParams(new FormData(searchForm));
+        params.set('page', '1');
+        const targetUrl = `${searchForm.action}?${params.toString()}`;
+
+        discoverController?.abort();
+        discoverController = new AbortController();
+
+        try {
+            const response = await fetch(targetUrl, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+                signal: discoverController.signal,
+            });
+            if (!response.ok) return;
+
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const nextResults = doc.querySelector('[data-discover-results]');
+            const nextCount = doc.querySelector('[data-discover-count]');
+            if (nextResults) {
+                resultsBox.innerHTML = nextResults.innerHTML;
+                if (countLabel && nextCount) countLabel.textContent = nextCount.textContent;
+                if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    resultsBox.querySelectorAll('article').forEach((card, index) => {
+                        if (typeof card.animate !== 'function') return;
+                        const anim = card.animate(
+                            [
+                                { opacity: 0, transform: 'translateY(10px)' },
+                                { opacity: 1, transform: 'translateY(0)' },
+                            ],
+                            { duration: 300, delay: Math.min(index, 8) * 35, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' },
+                        );
+                        anim.addEventListener('finish', () => anim.cancel(), { once: true });
+                    });
+                }
+                window.history.replaceState({}, '', targetUrl);
+            }
+        } catch (err) {
+            if (err?.name !== 'AbortError') {
+                // Ignore transient network errors during typing.
+            }
+        }
+    };
+
+    const scheduleDiscoverSearch = () => {
+        window.clearTimeout(discoverTimer);
+        discoverTimer = window.setTimeout(runDiscoverLiveSearch, 280);
+    };
+
+    discoverSearchInput.addEventListener('input', scheduleDiscoverSearch);
+    discoverSearchInput.addEventListener('search', scheduleDiscoverSearch);
+}
+
+const animateTripModalOpen = (modal) => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof modal.animate !== 'function') return;
+    modal.animate(
+        [
+            { opacity: 0, transform: 'translateY(8px) scale(.98)' },
+            { opacity: 1, transform: 'translateY(0) scale(1)' },
+        ],
+        { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+};
+
+const closeTripModal = (modal) => {
+    if (!modal?.open || modal.dataset.closing === 'true') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof modal.animate !== 'function') {
+        modal.close();
+        return;
+    }
+    modal.dataset.closing = 'true';
+    modal.animate(
+        [
+            { opacity: 1, transform: 'translateY(0) scale(1)' },
+            { opacity: 0, transform: 'translateY(6px) scale(.985)' },
+        ],
+        { duration: 110, easing: 'ease-in' },
+    ).finished.catch(() => {}).finally(() => {
+        delete modal.dataset.closing;
+        if (modal.open) modal.close();
+    });
+};
+
 document.addEventListener('click', (event) => {
     const opener = event.target.closest('[data-trip-open]');
     if (opener) {
@@ -324,27 +493,67 @@ document.addEventListener('click', (event) => {
         if (modal?.showModal) {
             event.preventDefault();
             modal.showModal();
+            animateTripModalOpen(modal);
         }
         return;
     }
 
     const close = event.target.closest('[data-trip-modal-close]');
     if (close) {
-        close.closest('[data-trip-detail-modal]')?.close();
+        closeTripModal(close.closest('[data-trip-detail-modal]'));
     }
 });
 
 document.addEventListener('click', (event) => {
     const dialog = event.target.closest('[data-trip-detail-modal]');
-    if (dialog && event.target === dialog) dialog.close();
+    if (dialog && event.target === dialog) closeTripModal(dialog);
 });
 
-document.addEventListener('submit', (event) => {
-    const form = event.target.closest('[data-trip-delete-form]');
-    if (form && !window.confirm('Hapus trip ini beserta seluruh itinerary di dalamnya? Tindakan ini tidak dapat dibatalkan.')) {
+const deleteTripDialog = document.querySelector('[data-trip-delete-dialog]');
+let pendingDeleteForm = null;
+
+if (deleteTripDialog) {
+    const tripNameTarget = deleteTripDialog.querySelector('[data-trip-delete-name]');
+    const confirmBtn = deleteTripDialog.querySelector('[data-trip-delete-confirm]');
+
+    document.addEventListener('submit', (event) => {
+        const form = event.target.closest('[data-trip-delete-form]');
+        if (!form || form.dataset.confirmed === 'true') return;
+
         event.preventDefault();
-    }
-});
+        pendingDeleteForm = form;
+        if (tripNameTarget) {
+            tripNameTarget.textContent = form.dataset.tripName ? `"${form.dataset.tripName}"` : 'ini';
+        }
+        if (deleteTripDialog.showModal) {
+            deleteTripDialog.showModal();
+            animateTripModalOpen(deleteTripDialog);
+        }
+    });
+
+    deleteTripDialog.addEventListener('click', (event) => {
+        if (event.target === deleteTripDialog || event.target.closest('[data-trip-delete-cancel]')) {
+            pendingDeleteForm = null;
+            closeTripModal(deleteTripDialog);
+            return;
+        }
+
+        if (event.target.closest('[data-trip-delete-confirm]') && pendingDeleteForm) {
+            const formToSubmit = pendingDeleteForm;
+            pendingDeleteForm = null;
+            if (confirmBtn) confirmBtn.disabled = true;
+            formToSubmit.dataset.confirmed = 'true';
+            formToSubmit.submit();
+        }
+    });
+} else {
+    document.addEventListener('submit', (event) => {
+        const form = event.target.closest('[data-trip-delete-form]');
+        if (form && !window.confirm('Hapus trip ini beserta seluruh itinerary di dalamnya? Tindakan ini tidak dapat dibatalkan.')) {
+            event.preventDefault();
+        }
+    });
+}
 
 let draggedTripItem = null;
 
