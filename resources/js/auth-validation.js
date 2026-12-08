@@ -152,6 +152,29 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
+        const resetSubmittingState = () => {
+            delete form.dataset.submitting;
+            const button = form.querySelector('button[type="submit"]');
+            if (!button) return;
+
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+            const label = button.querySelector('[data-submit-label]');
+            const arrow = button.querySelector('[data-submit-arrow]');
+            const spinner = button.querySelector('[data-loading-spinner]');
+            if (label && button.dataset.originalLabel) {
+                label.textContent = button.dataset.originalLabel;
+            }
+            arrow?.classList.remove('hidden');
+            spinner?.classList.add('hidden');
+        };
+
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) {
+                resetSubmittingState();
+            }
+        });
+
         form.addEventListener('submit', (event) => {
             submitted = true;
             const valid = inputs.map(validateField).every(Boolean);
@@ -180,7 +203,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 const label = button.querySelector('[data-submit-label]');
                 const arrow = button.querySelector('[data-submit-arrow]');
                 const spinner = button.querySelector('[data-loading-spinner]');
-                if (label) label.textContent = 'Memproses...';
+                if (label) {
+                    button.dataset.originalLabel ??= label.textContent;
+                    label.textContent = 'Memproses...';
+                }
                 arrow?.classList.add('hidden');
                 spinner?.classList.remove('hidden');
             }

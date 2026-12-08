@@ -140,10 +140,15 @@ class AuthenticationFlowTest extends TestCase
         $response = $this->get('/auth/google/redirect');
 
         $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
         $this->assertSame(
             'accounts.google.com',
-            parse_url($response->headers->get('Location'), PHP_URL_HOST),
+            parse_url($location, PHP_URL_HOST),
         );
+
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->assertNotEmpty($query['state'] ?? null);
+        $this->assertTrue(\Illuminate\Support\Facades\Cache::has('oauth_state:' . $query['state']));
     }
 
     public function test_apple_oauth_routes_are_not_available(): void

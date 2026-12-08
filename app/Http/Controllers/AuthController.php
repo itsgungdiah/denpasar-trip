@@ -7,6 +7,7 @@ use GuzzleHttp\Client;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -113,6 +114,8 @@ class AuthController extends Controller
 
         try {
             $state = Str::random(40);
+            Cache::put("oauth_state:{$state}", true, now()->addMinutes(5));
+
             $redirect = Socialite::driver($provider)
                 ->stateless()
                 ->with(['state' => $state])
@@ -124,7 +127,7 @@ class AuthController extends Controller
                 'google_oauth_state',
                 $state,
                 5,
-                '/auth/google/callback',
+                '/',
                 null,
                 $callbackIsSecure,
                 true,
@@ -148,28 +151,37 @@ class AuthController extends Controller
         abort_unless($provider === 'google', 404);
 
         if ($request->filled('error')) {
-            return redirect()->route('login')->withErrors([
-                'oauth' => 'Login ' . ucfirst($provider) . ' dibatalkan atau tidak disetujui.',
-            ])->withCookie(Cookie::forget('google_oauth_state', '/auth/google/callback'));
+            return $this->oauthFailureRedirect('Login ' . ucfirst($provider) . ' dibatalkan atau tidak disetujui.');
         }
 
         $expectedState = $request->cookie('google_oauth_state');
         $receivedState = $request->query('state');
+        $cacheStateValid = is_string($receivedState)
+            && $receivedState !== ''
+            && Cache::pull("oauth_state:{$receivedState}") === true;
+        $cookieStateValid = is_string($expectedState)
+            && is_string($receivedState)
+            && hash_equals($expectedState, $receivedState);
 
-        if (! is_string($expectedState) || ! is_string($receivedState) || ! hash_equals($expectedState, $receivedState)) {
+        if (! $cacheStateValid && ! $cookieStateValid) {
             Log::warning('OAuth callback state validation failed.', [
                 'provider' => $provider,
             ]);
 
-            return redirect()->route('login')->withErrors([
-                'oauth' => 'Login ' . ucfirst($provider) . ' gagal. Silakan coba lagi.',
-            ])->withCookie(Cookie::forget('google_oauth_state', '/auth/google/callback'));
+            return $this->oauthFailureRedirect('Login ' . ucfirst($provider) . ' gagal. Silakan coba lagi.');
         }
 
         try {
             $driver = Socialite::driver($provider)->stateless();
-            if (($caBundle = $this->resolveCaBundlePath()) !== null && method_exists($driver, 'setHttpClient')) {
-                $driver->setHttpClient(new Client(['verify' => $caBundle]));
+            if (method_exists($driver, 'setHttpClient')) {
+                $httpClientOptions = [
+                    'connect_timeout' => 10,
+                    'timeout' => 15,
+                ];
+                if (($caBundle = $this->resolveCaBundlePath()) !== null) {
+                    $httpClientOptions['verify'] = $caBundle;
+                }
+                $driver->setHttpClient(new Client($httpClientOptions));
             }
             $providerUser = $driver->user();
             $raw = $providerUser->getRaw();
@@ -180,9 +192,7 @@ class AuthController extends Controller
             $email = strtolower(trim((string) $providerUser->getEmail()));
 
             if (! $emailVerified || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! $providerUser->getId()) {
-                return redirect()->route('login')->withErrors([
-                    'oauth' => 'Penyedia tidak memberikan identitas email terverifikasi yang diperlukan.',
-                ])->withCookie(Cookie::forget('google_oauth_state', '/auth/google/callback'));
+                return $this->oauthFailureRedirect('Penyedia tidak memberikan identitas email terverifikasi yang diperlukan.');
             }
 
             $user = User::where('email', $email)->first();
@@ -219,9 +229,7 @@ class AuthController extends Controller
             }
 
             if (! in_array($user->role, ['user', 'admin'], true)) {
-                return redirect()->route('login')->withErrors([
-                    'oauth' => 'Akun tidak memiliki akses ke sistem.',
-                ])->withCookie(Cookie::forget('google_oauth_state', '/auth/google/callback'));
+                return $this->oauthFailureRedirect('Akun tidak memiliki akses ke sistem.');
             }
 
             $updates = [];
@@ -239,7 +247,7 @@ class AuthController extends Controller
             $request->session()->regenerate();
 
             return $this->redirectForRole($user, $request)
-                ->withCookie(Cookie::forget('google_oauth_state', '/auth/google/callback'));
+                ->withCookie(Cookie::forget('google_oauth_state', '/'));
         } catch (Throwable $exception) {
             Log::warning('OAuth callback could not be completed.', [
                 'provider' => $provider,
@@ -247,10 +255,15 @@ class AuthController extends Controller
                 'message' => $exception->getMessage(),
             ]);
 
-            return redirect()->route('login')->withErrors([
-                'oauth' => 'Login ' . ucfirst($provider) . ' gagal. Silakan coba lagi.',
-            ])->withCookie(Cookie::forget('google_oauth_state', '/auth/google/callback'));
+            return $this->oauthFailureRedirect('Login ' . ucfirst($provider) . ' gagal. Silakan coba lagi.');
         }
+    }
+
+    private function oauthFailureRedirect(string $message)
+    {
+        return redirect()->route('login')
+            ->withErrors(['oauth' => $message])
+            ->withCookie(Cookie::forget('google_oauth_state', '/'));
     }
 
     private function resolveCaBundlePath(): ?string
@@ -261,11 +274,24 @@ class AuthController extends Controller
             }
         }
 
+        $phpDir = dirname(PHP_BINARY);
+        $userProfile = getenv('USERPROFILE') ?: null;
+
         $candidates = array_filter([
             getenv('SSL_CERT_FILE') ?: null,
+            getenv('CURL_CA_BUNDLE') ?: null,
+            $phpDir . DIRECTORY_SEPARATOR . 'extras' . DIRECTORY_SEPARATOR . 'ssl' . DIRECTORY_SEPARATOR . 'cacert.pem',
+            $phpDir . DIRECTORY_SEPARATOR . 'cacert.pem',
+            dirname($phpDir) . DIRECTORY_SEPARATOR . 'apache' . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'curl-ca-bundle.crt',
+            dirname($phpDir, 2) . DIRECTORY_SEPARATOR . 'etc' . DIRECTORY_SEPARATOR . 'ssl' . DIRECTORY_SEPARATOR . 'cacert.pem',
             'C:\\laragon\\etc\\ssl\\cacert.pem',
+            'D:\\laragon\\etc\\ssl\\cacert.pem',
             'C:\\xampp\\apache\\bin\\curl-ca-bundle.crt',
             'C:\\xampp\\perl\\vendor\\lib\\Mozilla\\CA\\cacert.pem',
+            $userProfile ? $userProfile . '\\.config\\herd\\bin\\cacert.pem' : null,
+            'C:\\Program Files\\Git\\mingw64\\etc\\ssl\\certs\\ca-bundle.crt',
+            'C:\\Program Files\\Git\\usr\\ssl\\certs\\ca-bundle.crt',
+            'C:\\Program Files (x86)\\Git\\usr\\ssl\\certs\\ca-bundle.crt',
         ]);
 
         foreach ($candidates as $path) {
